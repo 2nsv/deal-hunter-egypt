@@ -1,0 +1,78 @@
+name: Publish Deal Hunter
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '39 3,6,10,16 * * *'
+
+permissions: {}
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: d1d66be5-a40f-47dd-8475-285fd00f1c10
+          tenant-id: 0bc92751-071a-4e2c-a48b-633206fef374
+          subscription-id: 7b2408b4-daf9-470f-a076-c7b7b8db1370
+      - name: Download validated Gold export
+        run: |
+          az storage blob download --auth-mode login --account-name dealhunter --container-name dealhunter --name bronze/site/site.zip --file "$RUNNER_TEMP/site.zip" --only-show-errors -o none
+      - uses: actions/checkout@v4
+        with:
+          repository: nhahub/NHA-5-020
+          ref: main
+          sparse-checkout: website
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build site and install only validated JSON
+        working-directory: website
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          python - <<'PY'
+          import json, os, pathlib, re, shutil, zipfile
+          dest = pathlib.Path("dist/data")
+          with zipfile.ZipFile(os.environ["RUNNER_TEMP"] + "/site.zip") as archive:
+              files = {}
+              for name in archive.namelist():
+                  assert re.fullmatch(r"(?:[a-z_]+/)?[a-z_0-9]+\.json", name)
+                  files[name] = json.loads(archive.read(name))
+              meta = files["meta.json"]
+              assert meta["total_offers"] > 0 and meta["total_products"] > 0
+              for category in meta["categories"]:
+                  for group in ("catalog", "offers"):
+                      assert files[group + "/" + category["slug"] + ".json"]
+              shutil.rmtree(dest, ignore_errors=True)
+              for name, data in files.items():
+                  path = dest / name
+                  path.parent.mkdir(parents=True, exist_ok=True)
+                  path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",",":")), encoding="utf8")
+              print(meta["generated_at_utc"], meta["total_offers"])
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/dist
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

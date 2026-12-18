@@ -1,10 +1,6 @@
 name: Publish Deal Hunter
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-  schedule:
-    - cron: '39 3,6,10,16 * * *'
 
 permissions: {}
 concurrency:

@@ -23,7 +23,7 @@ jobs:
         with:
           client-id: d1d66be5-a40f-47dd-8475-285fd00f1c10
           tenant-id: 0bc92751-071a-4e2c-a48b-633206fef374
-          subscription-id: 7b2408b4-daf9-470f-a076-c7b7b8db1370
+          allow-no-subscriptions: true
       - name: Download validated Gold export
         run: |
           az storage blob download --auth-mode login --account-name dealhunter --container-name dealhunter --name bronze/site/site.zip --file "$RUNNER_TEMP/site.zip" --only-show-errors -o none
